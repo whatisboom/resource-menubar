@@ -2,9 +2,11 @@ import SwiftUI
 
 @main
 struct ResourceMenubarApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
+
     var body: some Scene {
         Settings {
-            Text("Settings placeholder")
+            SettingsView(settings: appDelegate.settings)
         }
     }
 }
