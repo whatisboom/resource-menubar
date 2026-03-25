@@ -32,7 +32,11 @@ final class SystemStatsViewModel {
             while !Task.isCancelled {
                 await self?.collectOnce()
                 let interval = await self?.settings.refreshInterval ?? 5.0
-                try? await Task.sleep(for: .seconds(interval))
+                do {
+                    try await Task.sleep(for: .seconds(interval))
+                } catch {
+                    break
+                }
             }
         }
     }

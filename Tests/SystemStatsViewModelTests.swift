@@ -49,4 +49,14 @@ struct SystemStatsViewModelTests {
         let max = await vm.maxHistoryLength
         #expect(max == 30)
     }
+
+    @Test func historyIsBoundedAtMaxLength() async throws {
+        let vm = await SystemStatsViewModel(settings: AppSettings())
+        // Call collectOnce 35 times — history should cap at 30
+        for _ in 0..<35 {
+            await vm.collectOnce()
+        }
+        let cpuH = await vm.cpuHistory
+        #expect(cpuH.count <= 30)
+    }
 }

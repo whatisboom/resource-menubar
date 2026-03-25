@@ -57,7 +57,12 @@ final class AppSettings {
         save()
     }
 
-    func save() {
+    func setRefreshInterval(_ interval: TimeInterval) {
+        refreshInterval = interval
+        save()
+    }
+
+    private func save() {
         defaults.set(enabledResources.map(\.rawValue), forKey: Self.enabledKey)
         let modesDict = Dictionary(
             uniqueKeysWithValues: displayModes.map { ($0.key.rawValue, $0.value.rawValue) }
