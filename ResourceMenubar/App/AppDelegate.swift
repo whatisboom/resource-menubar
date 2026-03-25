@@ -5,7 +5,6 @@ import SwiftUI
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem!
     private var popover: NSPopover!
-    private var menuBarHostingView: NSHostingView<MenuBarLabel>?
     let settings = AppSettings()
     lazy var statsVM = SystemStatsViewModel(settings: settings)
 
@@ -14,11 +13,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
 
         if let button = statusItem.button {
+            button.font = NSFont.monospacedSystemFont(ofSize: 11, weight: .medium)
             button.action = #selector(togglePopover)
             button.target = self
         }
 
-        setupMenuBarView()
+        updateMenuBarTitle()
         observeStatsChanges()
 
         let popoverContent = DetailPopoverView(vm: statsVM, settings: settings, onOpenSettings: { [weak self] in
@@ -32,24 +32,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statsVM.startPolling()
     }
 
-    // Create the hosting view once — SwiftUI re-renders it automatically via @Observable.
-    // We only need to update the status item width when content changes.
-    private func setupMenuBarView() {
-        guard let button = statusItem.button else { return }
-        let view = NSHostingView(rootView: MenuBarLabel(vm: statsVM, settings: settings))
-        // Start with a generous width; resize after first layout pass
-        view.frame = NSRect(x: 0, y: 0, width: 400, height: 22)
-        statusItem.length = 400
-        button.frame = view.frame
-        button.addSubview(view)
-        menuBarHostingView = view
-        // Let SwiftUI do its first layout, then size correctly
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
-            self?.resizeMenuBarView()
-        }
-    }
-
-    // Observe stats changes to resize the status item after SwiftUI re-renders
     private func observeStatsChanges() {
         withObservationTracking {
             _ = statsVM.cpuUsage
@@ -58,22 +40,46 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             _ = statsVM.diskUsage
         } onChange: { [weak self] in
             Task { @MainActor [weak self] in
-                // Brief delay so SwiftUI finishes rendering before we measure
-                try? await Task.sleep(for: .milliseconds(50))
-                self?.resizeMenuBarView()
+                self?.updateMenuBarTitle()
                 self?.observeStatsChanges()
             }
         }
     }
 
-    private func resizeMenuBarView() {
-        guard let view = menuBarHostingView, let button = statusItem.button else { return }
-        let width = view.fittingSize.width
-        guard width > 1 else { return } // ignore zero/degenerate measurements
-        let height: CGFloat = 22
-        view.frame = NSRect(x: 0, y: 0, width: width, height: height)
-        statusItem.length = width
-        button.frame = NSRect(x: 0, y: 0, width: width, height: height)
+    private func updateMenuBarTitle() {
+        guard let button = statusItem.button else { return }
+        var parts: [String] = []
+
+        if settings.isEnabled(.cpu) {
+            if let u = statsVM.cpuUsage {
+                parts.append(String(format: "CPU %.0f%%", u.totalUsage))
+            } else {
+                parts.append("CPU --")
+            }
+        }
+        if settings.isEnabled(.memory) {
+            if let u = statsVM.memoryUsage {
+                parts.append("MEM \(ByteFormatter.format(bytes: u.used))")
+            } else {
+                parts.append("MEM --")
+            }
+        }
+        if settings.isEnabled(.network) {
+            if let u = statsVM.networkUsage {
+                parts.append("↑\(ByteFormatter.formatRate(bytesPerSecond: u.rateOut)) ↓\(ByteFormatter.formatRate(bytesPerSecond: u.rateIn))")
+            } else {
+                parts.append("NET --")
+            }
+        }
+        if settings.isEnabled(.disk) {
+            if let u = statsVM.diskUsage {
+                parts.append("R \(ByteFormatter.formatRate(bytesPerSecond: u.readRate)) W \(ByteFormatter.formatRate(bytesPerSecond: u.writeRate))")
+            } else {
+                parts.append("DISK --")
+            }
+        }
+
+        button.title = parts.isEmpty ? "●" : parts.joined(separator: "  ")
     }
 
     private func openSettings() {
