@@ -32,7 +32,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         popover = NSPopover()
         popover.contentViewController = hostingController
         popover.behavior = .transient
-        popover.contentSize = NSSize(width: 280, height: 400)
 
         statsVM.startPolling()
     }
