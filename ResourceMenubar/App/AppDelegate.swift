@@ -9,6 +9,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     lazy var statsVM = SystemStatsViewModel(settings: settings)
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        NSApp.setActivationPolicy(.accessory)
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
 
         let menuBarView = MenuBarLabel(vm: statsVM, settings: settings)
