@@ -16,7 +16,7 @@ final class NetworkStatsCollector: Sendable {
     }
 
     private let lock = NSLock()
-    private var _previousSample: Sample?
+    nonisolated(unsafe) private var _previousSample: Sample?
 
     private var previousSample: Sample? {
         get { lock.withLock { _previousSample } }
@@ -37,11 +37,9 @@ final class NetworkStatsCollector: Sendable {
         while true {
             let flags = Int32(current.pointee.ifa_flags)
             if (flags & IFF_UP) != 0 && (flags & IFF_LOOPBACK) == 0 {
-                if current.pointee.ifa_addr.pointee.sa_family == UInt8(AF_LINK) {
-                    let data = unsafeBitCast(
-                        current.pointee.ifa_data,
-                        to: UnsafeMutablePointer<if_data>.self
-                    )
+                if current.pointee.ifa_addr.pointee.sa_family == UInt8(AF_LINK),
+                   let ifaData = current.pointee.ifa_data {
+                    let data = unsafeBitCast(ifaData, to: UnsafeMutablePointer<if_data>.self)
                     totalIn += UInt64(data.pointee.ifi_ibytes)
                     totalOut += UInt64(data.pointee.ifi_obytes)
                 }
@@ -57,8 +55,12 @@ final class NetworkStatsCollector: Sendable {
         if let prev = previousSample {
             let elapsed = now - prev.timestamp
             if elapsed > 0 {
-                rateIn = Double(totalIn - prev.bytesIn) / elapsed
-                rateOut = Double(totalOut - prev.bytesOut) / elapsed
+                if totalIn >= prev.bytesIn {
+                    rateIn = Double(totalIn - prev.bytesIn) / elapsed
+                }
+                if totalOut >= prev.bytesOut {
+                    rateOut = Double(totalOut - prev.bytesOut) / elapsed
+                }
             }
         }
 

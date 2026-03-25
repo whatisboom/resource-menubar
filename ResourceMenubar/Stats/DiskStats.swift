@@ -61,8 +61,12 @@ final class DiskStatsCollector: Sendable {
         if let prev = previousSample {
             let elapsed = now - prev.timestamp
             if elapsed > 0 {
-                readRate = Double(totalRead - prev.readBytes) / elapsed
-                writeRate = Double(totalWrite - prev.writeBytes) / elapsed
+                if totalRead >= prev.readBytes {
+                    readRate = Double(totalRead - prev.readBytes) / elapsed
+                }
+                if totalWrite >= prev.writeBytes {
+                    writeRate = Double(totalWrite - prev.writeBytes) / elapsed
+                }
             }
         }
 
