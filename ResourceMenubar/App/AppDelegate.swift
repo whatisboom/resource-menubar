@@ -18,8 +18,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         updateMenuBarView()
+        observeStatsChanges()
 
-        let popoverContent = DetailPopoverView(vm: statsVM, settings: settings)
+        let popoverContent = DetailPopoverView(vm: statsVM, settings: settings, onOpenSettings: { [weak self] in
+            self?.openSettings()
+        })
         let hostingController = NSHostingController(rootView: popoverContent)
         popover = NSPopover()
         popover.contentViewController = hostingController
@@ -28,23 +31,40 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statsVM.startPolling()
     }
 
+    // Re-register observation each time stats change so the menu bar label resizes
+    private func observeStatsChanges() {
+        withObservationTracking {
+            _ = statsVM.cpuUsage
+            _ = statsVM.memoryUsage
+            _ = statsVM.networkUsage
+            _ = statsVM.diskUsage
+        } onChange: { [weak self] in
+            Task { @MainActor [weak self] in
+                self?.updateMenuBarView()
+                self?.observeStatsChanges()
+            }
+        }
+    }
+
     private func updateMenuBarView() {
         guard let button = statusItem.button else { return }
-
-        // Remove any existing hosted subview
         button.subviews.forEach { $0.removeFromSuperview() }
 
-        let menuBarView = MenuBarLabel(vm: statsVM, settings: settings)
-        let hostingView = NSHostingView(rootView: menuBarView)
-
-        // Size the hosting view to its natural content size within menubar height
-        let fittingSize = hostingView.fittingSize
+        let hostingView = NSHostingView(rootView: MenuBarLabel(vm: statsVM, settings: settings))
+        // Use a large candidate width so fittingSize can measure unconstrained
+        hostingView.frame = NSRect(x: 0, y: 0, width: 600, height: 22)
+        let fittingWidth = max(hostingView.fittingSize.width, 60)
         let height: CGFloat = 22
-        let width = max(fittingSize.width, 60)
-        hostingView.frame = NSRect(x: 0, y: 0, width: width, height: height)
-        statusItem.length = width
-        button.frame = NSRect(x: 0, y: 0, width: width, height: height)
+        hostingView.frame = NSRect(x: 0, y: 0, width: fittingWidth, height: height)
+        statusItem.length = fittingWidth
+        button.frame = NSRect(x: 0, y: 0, width: fittingWidth, height: height)
         button.addSubview(hostingView)
+    }
+
+    private func openSettings() {
+        popover.performClose(nil)
+        NSApp.activate(ignoringOtherApps: true)
+        NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
     }
 
     @objc private func togglePopover() {

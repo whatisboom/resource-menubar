@@ -3,6 +3,7 @@ import SwiftUI
 struct DetailPopoverView: View {
     let vm: SystemStatsViewModel
     let settings: AppSettings
+    var onOpenSettings: (() -> Void)? = nil
 
     var body: some View {
         VStack(spacing: 0) {
@@ -54,7 +55,9 @@ struct DetailPopoverView: View {
             Divider()
 
             HStack {
-                SettingsLink {
+                Button {
+                    onOpenSettings?()
+                } label: {
                     Label("Settings", systemImage: "gear")
                 }
                 .buttonStyle(.borderless)
