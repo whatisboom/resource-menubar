@@ -12,21 +12,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.setActivationPolicy(.accessory)
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
 
-        let menuBarView = MenuBarLabel(vm: statsVM, settings: settings)
-        let hostingView = NSHostingView(rootView: menuBarView)
-        hostingView.translatesAutoresizingMaskIntoConstraints = false
-
         if let button = statusItem.button {
-            button.addSubview(hostingView)
-            NSLayoutConstraint.activate([
-                hostingView.leadingAnchor.constraint(equalTo: button.leadingAnchor),
-                hostingView.trailingAnchor.constraint(equalTo: button.trailingAnchor),
-                hostingView.topAnchor.constraint(equalTo: button.topAnchor),
-                hostingView.bottomAnchor.constraint(equalTo: button.bottomAnchor),
-            ])
             button.action = #selector(togglePopover)
             button.target = self
         }
+
+        updateMenuBarView()
 
         let popoverContent = DetailPopoverView(vm: statsVM, settings: settings)
         let hostingController = NSHostingController(rootView: popoverContent)
@@ -35,6 +26,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         popover.behavior = .transient
 
         statsVM.startPolling()
+    }
+
+    private func updateMenuBarView() {
+        guard let button = statusItem.button else { return }
+
+        // Remove any existing hosted subview
+        button.subviews.forEach { $0.removeFromSuperview() }
+
+        let menuBarView = MenuBarLabel(vm: statsVM, settings: settings)
+        let hostingView = NSHostingView(rootView: menuBarView)
+
+        // Size the hosting view to its natural content size within menubar height
+        let fittingSize = hostingView.fittingSize
+        let height: CGFloat = 22
+        let width = max(fittingSize.width, 60)
+        hostingView.frame = NSRect(x: 0, y: 0, width: width, height: height)
+        statusItem.length = width
+        button.frame = NSRect(x: 0, y: 0, width: width, height: height)
+        button.addSubview(hostingView)
     }
 
     @objc private func togglePopover() {
