@@ -47,14 +47,30 @@ struct MenuBarLabel: View {
             return String(format: "CPU %.0f%%", usage.totalUsage)
         case .memory:
             guard let usage = vm.memoryUsage else { return "MEM --" }
-            return "MEM \(ByteFormatter.format(bytes: usage.used))"
+            return "MEM \(compactBytes(usage.used))"
         case .network:
             guard let usage = vm.networkUsage else { return "NET --" }
-            return "↑\(ByteFormatter.formatRate(bytesPerSecond: usage.rateOut)) ↓\(ByteFormatter.formatRate(bytesPerSecond: usage.rateIn))"
+            return "↑\(compactRate(usage.rateOut)) ↓\(compactRate(usage.rateIn))"
         case .disk:
             guard let usage = vm.diskUsage else { return "DISK --" }
-            return "R \(ByteFormatter.formatRate(bytesPerSecond: usage.readRate)) W \(ByteFormatter.formatRate(bytesPerSecond: usage.writeRate))"
+            return "R \(compactRate(usage.readRate)) W \(compactRate(usage.writeRate))"
         }
+    }
+
+    // Compact byte format: "1.4G", "500M", "100K", "500B"
+    private func compactBytes(_ bytes: UInt64) -> String {
+        let d = Double(bytes)
+        if d >= 1e9 { return String(format: "%.1fG", d / 1e9) }
+        if d >= 1e6 { return String(format: "%.0fM", d / 1e6) }
+        if d >= 1e3 { return String(format: "%.0fK", d / 1e3) }
+        return "\(bytes)B"
+    }
+
+    // Compact rate format: "1.4M", "500K", "100B" (no /s for brevity)
+    private func compactRate(_ bps: Double) -> String {
+        if bps >= 1e6 { return String(format: "%.0fM", bps / 1e6) }
+        if bps >= 1e3 { return String(format: "%.0fK", bps / 1e3) }
+        return "\(Int(bps))B"
     }
 
     private func historyData(for type: ResourceType) -> [Double] {

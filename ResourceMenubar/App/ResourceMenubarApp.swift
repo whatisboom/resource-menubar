@@ -1,12 +1,1 @@
-import SwiftUI
-
-@main
-struct ResourceMenubarApp: App {
-    @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
-
-    var body: some Scene {
-        Settings {
-            SettingsView(settings: appDelegate.settings)
-        }
-    }
-}
+// Entry point is main.swift — no SwiftUI App lifecycle used.

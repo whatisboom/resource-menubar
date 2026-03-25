@@ -37,7 +37,8 @@ final class NetworkStatsCollector: Sendable {
         while true {
             let flags = Int32(current.pointee.ifa_flags)
             if (flags & IFF_UP) != 0 && (flags & IFF_LOOPBACK) == 0 {
-                if current.pointee.ifa_addr.pointee.sa_family == UInt8(AF_LINK),
+                if let addr = current.pointee.ifa_addr,
+                   addr.pointee.sa_family == UInt8(AF_LINK),
                    let ifaData = current.pointee.ifa_data {
                     let data = unsafeBitCast(ifaData, to: UnsafeMutablePointer<if_data>.self)
                     totalIn += UInt64(data.pointee.ifi_ibytes)

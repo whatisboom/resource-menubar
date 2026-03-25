@@ -5,11 +5,11 @@ import SwiftUI
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem!
     private var popover: NSPopover!
+    private var settingsWindow: NSWindow?
     let settings = AppSettings()
     lazy var statsVM = SystemStatsViewModel(settings: settings)
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        NSApp.setActivationPolicy(.accessory)
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
 
         if let button = statusItem.button {
@@ -51,41 +51,50 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         var parts: [String] = []
 
         if settings.isEnabled(.cpu) {
-            if let u = statsVM.cpuUsage {
-                parts.append(String(format: "CPU %.0f%%", u.totalUsage))
-            } else {
-                parts.append("CPU --")
-            }
+            parts.append(statsVM.cpuUsage.map { String(format: "CPU %.0f%%", $0.totalUsage) } ?? "CPU --")
         }
         if settings.isEnabled(.memory) {
-            if let u = statsVM.memoryUsage {
-                parts.append("MEM \(ByteFormatter.format(bytes: u.used))")
-            } else {
-                parts.append("MEM --")
-            }
+            parts.append(statsVM.memoryUsage.map { "MEM \(compactBytes($0.used))" } ?? "MEM --")
         }
         if settings.isEnabled(.network) {
-            if let u = statsVM.networkUsage {
-                parts.append("↑\(ByteFormatter.formatRate(bytesPerSecond: u.rateOut)) ↓\(ByteFormatter.formatRate(bytesPerSecond: u.rateIn))")
-            } else {
-                parts.append("NET --")
-            }
+            parts.append(statsVM.networkUsage.map { "↑\(compactRate($0.rateOut)) ↓\(compactRate($0.rateIn))" } ?? "NET --")
         }
         if settings.isEnabled(.disk) {
-            if let u = statsVM.diskUsage {
-                parts.append("R \(ByteFormatter.formatRate(bytesPerSecond: u.readRate)) W \(ByteFormatter.formatRate(bytesPerSecond: u.writeRate))")
-            } else {
-                parts.append("DISK --")
-            }
+            parts.append(statsVM.diskUsage.map { "R \(compactRate($0.readRate)) W \(compactRate($0.writeRate))" } ?? "DISK --")
         }
 
         button.title = parts.isEmpty ? "●" : parts.joined(separator: "  ")
     }
 
+    // "1.4G", "500M", "100K", "500B"
+    private func compactBytes(_ bytes: UInt64) -> String {
+        let d = Double(bytes)
+        if d >= 1e9 { return String(format: "%.1fG", d / 1e9) }
+        if d >= 1e6 { return String(format: "%.0fM", d / 1e6) }
+        if d >= 1e3 { return String(format: "%.0fK", d / 1e3) }
+        return "\(bytes)B"
+    }
+
+    // "1.4M", "500K", "100B"
+    private func compactRate(_ bps: Double) -> String {
+        if bps >= 1e6 { return String(format: "%.0fM", bps / 1e6) }
+        if bps >= 1e3 { return String(format: "%.0fK", bps / 1e3) }
+        return "\(Int(bps))B"
+    }
+
     private func openSettings() {
         popover.performClose(nil)
+        if settingsWindow == nil {
+            let controller = NSHostingController(rootView: SettingsView(settings: settings))
+            let window = NSWindow(contentViewController: controller)
+            window.title = "Settings"
+            window.styleMask = [.titled, .closable]
+            window.setContentSize(controller.view.fittingSize)
+            window.center()
+            settingsWindow = window
+        }
         NSApp.activate(ignoringOtherApps: true)
-        NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
+        settingsWindow?.makeKeyAndOrderFront(nil)
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
