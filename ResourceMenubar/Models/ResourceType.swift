@@ -23,17 +23,3 @@ enum ResourceType: String, CaseIterable, Codable, Identifiable {
         }
     }
 }
-
-enum DisplayMode: String, CaseIterable, Codable, Identifiable {
-    case text, iconText, sparkline
-
-    var id: String { rawValue }
-
-    var displayName: String {
-        switch self {
-        case .text: "Text"
-        case .iconText: "Icon + Text"
-        case .sparkline: "Sparkline"
-        }
-    }
-}
