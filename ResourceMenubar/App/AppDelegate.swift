@@ -54,8 +54,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func observeSettingsChanges() {
         withObservationTracking {
-            _ = settings.enabledResources
-            _ = settings.displayModes
+            _ = settings.resourceOrder
+            _ = settings.resourceConfigs
         } onChange: { [weak self] in
             Task { @MainActor [weak self] in
                 self?.updateMenuBarSize()
@@ -81,7 +81,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let window = NSWindow(contentViewController: controller)
             window.title = "Settings"
             window.styleMask = [.titled, .closable]
-            window.setContentSize(controller.view.fittingSize)
+            window.setContentSize(NSSize(width: 500, height: 400))
             window.center()
             settingsWindow = window
         }
