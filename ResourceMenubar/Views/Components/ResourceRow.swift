@@ -6,6 +6,8 @@ struct ResourceRow: View {
     let percentage: Double?
     let sparklineData: [Double]
     var sparklineColor: Color = .accentColor
+    var showProgressBar: Bool = true
+    var showSparkline: Bool = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -19,25 +21,17 @@ struct ResourceRow: View {
                     .foregroundStyle(.secondary)
             }
 
-            if let percentage {
+            if showProgressBar, let percentage {
                 ProgressView(value: min(percentage / 100.0, 1.0))
-                    .tint(progressColor(for: percentage))
+                    .tint(sparklineColor)
             }
 
-            if !sparklineData.isEmpty {
+            if showSparkline, !sparklineData.isEmpty {
                 SparklineChart(data: sparklineData, color: sparklineColor)
                     .frame(height: 30)
                     .frame(maxWidth: .infinity)
             }
         }
         .padding(.vertical, 4)
-    }
-
-    private func progressColor(for percentage: Double) -> Color {
-        switch percentage {
-        case 0..<60: .green
-        case 60..<85: .yellow
-        default: .red
-        }
     }
 }
