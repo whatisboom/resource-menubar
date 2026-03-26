@@ -2,59 +2,65 @@ import Foundation
 
 @Observable
 final class AppSettings {
-    var enabledResources: Set<ResourceType>
-    var displayModes: [ResourceType: DisplayMode]
+    var resourceOrder: [ResourceType]
+    var resourceConfigs: [ResourceType: ResourceConfig]
     var refreshInterval: TimeInterval
 
     private let defaults = UserDefaults.standard
-    private static let enabledKey = "enabledResources"
-    private static let displayModesKey = "displayModes"
+    private static let orderKey = "resourceOrder"
+    private static let configsKey = "resourceConfigs"
     private static let refreshIntervalKey = "refreshInterval"
 
     init() {
-        if let savedEnabled = defaults.stringArray(forKey: Self.enabledKey) {
-            self.enabledResources = Set(savedEnabled.compactMap { ResourceType(rawValue: $0) })
+        if let savedOrder = defaults.stringArray(forKey: Self.orderKey) {
+            let parsed = savedOrder.compactMap { ResourceType(rawValue: $0) }
+            let missing = ResourceType.allCases.filter { !parsed.contains($0) }
+            self.resourceOrder = parsed + missing
         } else {
-            self.enabledResources = Set(ResourceType.allCases)
+            self.resourceOrder = Array(ResourceType.allCases)
         }
 
-        if let savedModes = defaults.dictionary(forKey: Self.displayModesKey) as? [String: String] {
-            self.displayModes = Dictionary(
-                uniqueKeysWithValues: savedModes.compactMap { key, value in
-                    guard let type = ResourceType(rawValue: key),
-                          let mode = DisplayMode(rawValue: value) else { return nil }
-                    return (type, mode)
+        if let data = defaults.data(forKey: Self.configsKey),
+           let saved = try? JSONDecoder().decode([String: ResourceConfig].self, from: data) {
+            var configs: [ResourceType: ResourceConfig] = [:]
+            for (key, value) in saved {
+                if let type = ResourceType(rawValue: key) {
+                    configs[type] = value
                 }
-            )
+            }
+            for type in ResourceType.allCases where configs[type] == nil {
+                configs[type] = ResourceConfig()
+            }
+            self.resourceConfigs = configs
         } else {
-            self.displayModes = Dictionary(
-                uniqueKeysWithValues: ResourceType.allCases.map { ($0, DisplayMode.text) }
+            self.resourceConfigs = Dictionary(
+                uniqueKeysWithValues: ResourceType.allCases.map { ($0, ResourceConfig()) }
             )
         }
 
         self.refreshInterval = defaults.object(forKey: Self.refreshIntervalKey) as? TimeInterval ?? 5.0
     }
 
-    func isEnabled(_ type: ResourceType) -> Bool {
-        enabledResources.contains(type)
+    func config(for type: ResourceType) -> ResourceConfig {
+        resourceConfigs[type] ?? ResourceConfig()
     }
 
-    func setEnabled(_ enabled: Bool, for type: ResourceType) {
-        if enabled {
-            enabledResources.insert(type)
-        } else {
-            enabledResources.remove(type)
-        }
+    func setConfig(_ config: ResourceConfig, for type: ResourceType) {
+        resourceConfigs[type] = config
         save()
     }
 
-    func displayMode(for type: ResourceType) -> DisplayMode {
-        displayModes[type] ?? .text
+    func isVisibleInMenuBar(_ type: ResourceType) -> Bool {
+        config(for: type).showInMenuBar
     }
 
-    func setDisplayMode(_ mode: DisplayMode, for type: ResourceType) {
-        displayModes[type] = mode
-        save()
+    func isVisibleInDropdown(_ type: ResourceType) -> Bool {
+        config(for: type).showInDropdown
+    }
+
+    func needsCollection(_ type: ResourceType) -> Bool {
+        let c = config(for: type)
+        return c.showInMenuBar || c.showInDropdown
     }
 
     func setRefreshInterval(_ interval: TimeInterval) {
@@ -62,12 +68,15 @@ final class AppSettings {
         save()
     }
 
-    private func save() {
-        defaults.set(enabledResources.map(\.rawValue), forKey: Self.enabledKey)
-        let modesDict = Dictionary(
-            uniqueKeysWithValues: displayModes.map { ($0.key.rawValue, $0.value.rawValue) }
+    func save() {
+        defaults.set(resourceOrder.map(\.rawValue), forKey: Self.orderKey)
+        let configsDict = Dictionary(
+            uniqueKeysWithValues: resourceConfigs.map { ($0.key.rawValue, $0.value) }
         )
-        defaults.set(modesDict, forKey: Self.displayModesKey)
+        if let data = try? JSONEncoder().encode(configsDict) {
+            defaults.set(data, forKey: Self.configsKey)
+        }
         defaults.set(refreshInterval, forKey: Self.refreshIntervalKey)
+        defaults.synchronize()
     }
 }
