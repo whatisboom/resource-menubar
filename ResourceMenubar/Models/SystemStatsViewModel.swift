@@ -18,6 +18,7 @@ final class SystemStatsViewModel {
     var diskWriteHistory: [Double] = []
 
     private let settings: AppSettings
+    private let cpuCollector = CPUStatsCollector()
     private let networkCollector = NetworkStatsCollector()
     private let diskCollector = DiskStatsCollector()
     private var pollingTask: Task<Void, Never>?
@@ -48,7 +49,7 @@ final class SystemStatsViewModel {
 
     func collectOnce() async {
         if settings.isEnabled(.cpu) {
-            if let usage = try? CPUStatsCollector.collect() {
+            if let usage = try? cpuCollector.collect() {
                 cpuUsage = usage
                 appendHistory(&cpuHistory, value: usage.totalUsage)
             }

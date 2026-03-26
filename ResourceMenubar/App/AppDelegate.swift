@@ -6,6 +6,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem!
     private var popover: NSPopover!
     private var settingsWindow: NSWindow?
+    private var menuBarHostingView: NSHostingView<MenuBarLabel>?
     let settings = AppSettings()
     lazy var statsVM = SystemStatsViewModel(settings: settings)
 
@@ -13,13 +14,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
 
         if let button = statusItem.button {
-            button.font = NSFont.monospacedSystemFont(ofSize: 11, weight: .medium)
+            let label = MenuBarLabel(vm: statsVM, settings: settings)
+            let hostingView = NSHostingView(rootView: label)
+            hostingView.frame = button.bounds
+            button.addSubview(hostingView)
             button.action = #selector(togglePopover)
             button.target = self
+            menuBarHostingView = hostingView
+            updateMenuBarSize()
         }
 
-        updateMenuBarTitle()
         observeStatsChanges()
+        observeSettingsChanges()
 
         let popoverContent = DetailPopoverView(vm: statsVM, settings: settings, onOpenSettings: { [weak self] in
             self?.openSettings()
@@ -40,46 +46,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             _ = statsVM.diskUsage
         } onChange: { [weak self] in
             Task { @MainActor [weak self] in
-                self?.updateMenuBarTitle()
+                self?.updateMenuBarSize()
                 self?.observeStatsChanges()
             }
         }
     }
 
-    private func updateMenuBarTitle() {
-        guard let button = statusItem.button else { return }
-        var parts: [String] = []
-
-        if settings.isEnabled(.cpu) {
-            parts.append(statsVM.cpuUsage.map { String(format: "CPU %.0f%%", $0.totalUsage) } ?? "CPU --")
+    private func observeSettingsChanges() {
+        withObservationTracking {
+            _ = settings.enabledResources
+            _ = settings.displayModes
+        } onChange: { [weak self] in
+            Task { @MainActor [weak self] in
+                self?.updateMenuBarSize()
+                await self?.statsVM.collectOnce()
+                self?.observeSettingsChanges()
+            }
         }
-        if settings.isEnabled(.memory) {
-            parts.append(statsVM.memoryUsage.map { "MEM \(compactBytes($0.used))" } ?? "MEM --")
-        }
-        if settings.isEnabled(.network) {
-            parts.append(statsVM.networkUsage.map { "↑\(compactRate($0.rateOut)) ↓\(compactRate($0.rateIn))" } ?? "NET --")
-        }
-        if settings.isEnabled(.disk) {
-            parts.append(statsVM.diskUsage.map { "R \(compactRate($0.readRate)) W \(compactRate($0.writeRate))" } ?? "DISK --")
-        }
-
-        button.title = parts.isEmpty ? "●" : parts.joined(separator: "  ")
     }
 
-    // "1.4G", "500M", "100K", "500B"
-    private func compactBytes(_ bytes: UInt64) -> String {
-        let d = Double(bytes)
-        if d >= 1e9 { return String(format: "%.1fG", d / 1e9) }
-        if d >= 1e6 { return String(format: "%.0fM", d / 1e6) }
-        if d >= 1e3 { return String(format: "%.0fK", d / 1e3) }
-        return "\(bytes)B"
-    }
-
-    // "1.4M", "500K", "100B"
-    private func compactRate(_ bps: Double) -> String {
-        if bps >= 1e6 { return String(format: "%.0fM", bps / 1e6) }
-        if bps >= 1e3 { return String(format: "%.0fK", bps / 1e3) }
-        return "\(Int(bps))B"
+    private func updateMenuBarSize() {
+        guard let hostingView = menuBarHostingView,
+              let button = statusItem.button else { return }
+        let fittingSize = hostingView.fittingSize
+        hostingView.frame = NSRect(origin: .zero, size: fittingSize)
+        button.frame = NSRect(origin: button.frame.origin, size: fittingSize)
+        statusItem.length = fittingSize.width
     }
 
     private func openSettings() {
