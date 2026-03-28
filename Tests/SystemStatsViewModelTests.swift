@@ -3,12 +3,13 @@ import Testing
 @testable import ResourceMenubar
 
 private func clearDefaults() {
-    UserDefaults.standard.removeObject(forKey: "enabledResources")
-    UserDefaults.standard.removeObject(forKey: "displayModes")
-    UserDefaults.standard.removeObject(forKey: "refreshInterval")
+    let keys = ["resourceOrder", "resourceConfigs", "refreshInterval"]
+    for key in keys {
+        UserDefaults.standard.removeObject(forKey: key)
+    }
 }
 
-@Suite("SystemStatsViewModel")
+@Suite("SystemStatsViewModel", .serialized)
 struct SystemStatsViewModelTests {
     @Test func initialStateHasNilStats() async {
         let vm = await SystemStatsViewModel(settings: AppSettings())

@@ -3,42 +3,99 @@ import ServiceManagement
 
 struct SettingsView: View {
     @Bindable var settings: AppSettings
+    @State private var selectedItem: SidebarItem = .resource(.cpu)
 
-    var body: some View {
-        TabView {
-            resourcesTab
-                .tabItem { Label("Resources", systemImage: "gauge") }
-
-            generalTab
-                .tabItem { Label("General", systemImage: "gear") }
-        }
-        .frame(width: 350, height: 380)
+    enum SidebarItem: Hashable {
+        case resource(ResourceType)
+        case general
     }
 
-    private var resourcesTab: some View {
-        Form {
-            ForEach(ResourceType.allCases) { type in
-                Section(type.displayName) {
-                    Toggle("Show in menubar", isOn: Binding(
-                        get: { settings.isEnabled(type) },
-                        set: { settings.setEnabled($0, for: type) }
-                    ))
+    var body: some View {
+        HSplitView {
+            sidebar
+                .frame(width: 120)
 
-                    Picker("Display mode", selection: Binding(
-                        get: { settings.displayMode(for: type) },
-                        set: { settings.setDisplayMode($0, for: type) }
-                    )) {
-                        ForEach(DisplayMode.allCases) { mode in
-                            Text(mode.displayName).tag(mode)
-                        }
+            detail
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .frame(width: 500, height: 400)
+    }
+
+    private var sidebar: some View {
+        VStack(spacing: 0) {
+            List(selection: $selectedItem) {
+                Section("Resources") {
+                    ForEach(settings.resourceOrder) { type in
+                        Label(type.displayName, systemImage: type.sfSymbol)
+                            .tag(SidebarItem.resource(type))
+                    }
+                    .onMove { from, to in
+                        settings.resourceOrder.move(fromOffsets: from, toOffset: to)
+                        settings.save()
                     }
                 }
+
+                Section {
+                    Label("General", systemImage: "gear")
+                        .tag(SidebarItem.general)
+                }
+            }
+            .listStyle(.sidebar)
+        }
+    }
+
+    @ViewBuilder
+    private var detail: some View {
+        switch selectedItem {
+        case .resource(let type):
+            resourceDetail(for: type)
+        case .general:
+            generalDetail
+        }
+    }
+
+    private func resourceDetail(for type: ResourceType) -> some View {
+        let config = Binding(
+            get: { settings.config(for: type) },
+            set: { settings.setConfig($0, for: type) }
+        )
+
+        return Form {
+            Section("Menu Bar") {
+                Toggle("Show in menu bar", isOn: config.showInMenuBar)
+
+                Group {
+                    Toggle("Icon", isOn: config.menuBarIcon)
+                    Toggle("Text", isOn: config.menuBarText)
+                    Toggle("Sparkline", isOn: config.menuBarSparkline)
+                }
+                .padding(.leading, 16)
+                .disabled(!config.wrappedValue.showInMenuBar)
+            }
+
+            Section("Dropdown") {
+                Toggle("Show in dropdown", isOn: config.showInDropdown)
+
+                Group {
+                    Toggle("Progress bar", isOn: config.dropdownProgressBar)
+                    Toggle("Sparkline", isOn: config.dropdownSparkline)
+                }
+                .padding(.leading, 16)
+                .disabled(!config.wrappedValue.showInDropdown)
+            }
+
+            Section("Appearance") {
+                ColorPicker("Accent color", selection: Binding(
+                    get: { CodableColor.color(from: config.wrappedValue.accentColorHex) },
+                    set: { config.wrappedValue.accentColorHex = CodableColor.hex(from: $0) }
+                ))
             }
         }
+        .formStyle(.grouped)
         .padding()
     }
 
-    private var generalTab: some View {
+    private var generalDetail: some View {
         Form {
             Section("Refresh Interval") {
                 HStack {
@@ -73,6 +130,7 @@ struct SettingsView: View {
                 ))
             }
         }
+        .formStyle(.grouped)
         .padding()
     }
 }

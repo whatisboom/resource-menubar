@@ -8,12 +8,7 @@ struct ResourceTypeTests {
         #expect(allTypes.count == 4)
     }
 
-    @Test func allDisplayModesExist() {
-        let allModes: [DisplayMode] = [.text, .iconText, .sparkline]
-        #expect(allModes.count == 3)
-    }
-
-    @Test func resourceTypeHasDisplayName() {
+@Test func resourceTypeHasDisplayName() {
         #expect(ResourceType.cpu.displayName == "CPU")
         #expect(ResourceType.memory.displayName == "Memory")
         #expect(ResourceType.network.displayName == "Network")

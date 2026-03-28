@@ -4,7 +4,8 @@ import Testing
 @Suite("CPU Stats")
 struct CPUStatsTests {
     @Test func collectReturnsCPUUsage() throws {
-        let usage = try CPUStatsCollector.collect()
+        let collector = CPUStatsCollector()
+        let usage = try collector.collect()
         #expect(usage.system >= 0 && usage.system <= 100)
         #expect(usage.user >= 0 && usage.user <= 100)
         #expect(usage.idle >= 0 && usage.idle <= 100)

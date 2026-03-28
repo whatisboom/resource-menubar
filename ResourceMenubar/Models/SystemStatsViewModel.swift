@@ -18,6 +18,7 @@ final class SystemStatsViewModel {
     var diskWriteHistory: [Double] = []
 
     private let settings: AppSettings
+    private let cpuCollector = CPUStatsCollector()
     private let networkCollector = NetworkStatsCollector()
     private let diskCollector = DiskStatsCollector()
     private var pollingTask: Task<Void, Never>?
@@ -47,21 +48,21 @@ final class SystemStatsViewModel {
     }
 
     func collectOnce() async {
-        if settings.isEnabled(.cpu) {
-            if let usage = try? CPUStatsCollector.collect() {
+        if settings.needsCollection(.cpu) {
+            if let usage = try? cpuCollector.collect() {
                 cpuUsage = usage
                 appendHistory(&cpuHistory, value: usage.totalUsage)
             }
         }
 
-        if settings.isEnabled(.memory) {
+        if settings.needsCollection(.memory) {
             if let usage = try? MemoryStatsCollector.collect() {
                 memoryUsage = usage
                 appendHistory(&memoryHistory, value: usage.usedPercentage)
             }
         }
 
-        if settings.isEnabled(.network) {
+        if settings.needsCollection(.network) {
             if let usage = try? networkCollector.collect() {
                 networkUsage = usage
                 appendHistory(&networkInHistory, value: usage.rateIn)
@@ -69,7 +70,7 @@ final class SystemStatsViewModel {
             }
         }
 
-        if settings.isEnabled(.disk) {
+        if settings.needsCollection(.disk) {
             if let usage = try? diskCollector.collect() {
                 diskUsage = usage
                 appendHistory(&diskReadHistory, value: usage.readRate)

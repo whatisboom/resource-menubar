@@ -6,17 +6,10 @@ struct MenuBarLabel: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            if settings.isEnabled(.cpu) {
-                resourceView(for: .cpu)
-            }
-            if settings.isEnabled(.memory) {
-                resourceView(for: .memory)
-            }
-            if settings.isEnabled(.network) {
-                resourceView(for: .network)
-            }
-            if settings.isEnabled(.disk) {
-                resourceView(for: .disk)
+            ForEach(settings.resourceOrder) { type in
+                if settings.isVisibleInMenuBar(type) {
+                    resourceView(for: type)
+                }
             }
         }
         .padding(.horizontal, 4)
@@ -24,19 +17,21 @@ struct MenuBarLabel: View {
 
     @ViewBuilder
     private func resourceView(for type: ResourceType) -> some View {
-        switch settings.displayMode(for: type) {
-        case .text:
-            Text(textValue(for: type))
-                .font(.system(size: 11, weight: .medium, design: .monospaced))
-        case .iconText:
-            HStack(spacing: 2) {
+        let config = settings.config(for: type)
+        let color = CodableColor.color(from: config.accentColorHex)
+
+        HStack(spacing: 2) {
+            if config.menuBarIcon {
                 Image(systemName: type.sfSymbol)
                     .font(.system(size: 10))
+            }
+            if config.menuBarText {
                 Text(textValue(for: type))
                     .font(.system(size: 11, weight: .medium, design: .monospaced))
             }
-        case .sparkline:
-            SparklineChart(data: historyData(for: type))
+            if config.menuBarSparkline {
+                SparklineChart(data: historyData(for: type), color: color)
+            }
         }
     }
 
@@ -57,7 +52,6 @@ struct MenuBarLabel: View {
         }
     }
 
-    // Compact byte format: "1.4G", "500M", "100K", "500B"
     private func compactBytes(_ bytes: UInt64) -> String {
         let d = Double(bytes)
         if d >= 1e9 { return String(format: "%.1fG", d / 1e9) }
@@ -66,7 +60,6 @@ struct MenuBarLabel: View {
         return "\(bytes)B"
     }
 
-    // Compact rate format: "1.4M", "500K", "100B" (no /s for brevity)
     private func compactRate(_ bps: Double) -> String {
         if bps >= 1e6 { return String(format: "%.0fM", bps / 1e6) }
         if bps >= 1e3 { return String(format: "%.0fK", bps / 1e3) }

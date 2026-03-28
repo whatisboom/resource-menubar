@@ -9,8 +9,20 @@ struct CPUUsage: Sendable {
     var totalUsage: Double { system + user }
 }
 
-enum CPUStatsCollector {
-    static func collect() throws -> CPUUsage {
+final class CPUStatsCollector: Sendable {
+    private struct Sample: Sendable {
+        let perCPU: [(system: UInt64, user: UInt64, idle: UInt64)]
+    }
+
+    private let lock = NSLock()
+    nonisolated(unsafe) private var _previousSample: Sample?
+
+    private var previousSample: Sample? {
+        get { lock.withLock { _previousSample } }
+        set { lock.withLock { _previousSample = newValue } }
+    }
+
+    func collect() throws -> CPUUsage {
         var cpuInfo: processor_info_array_t?
         var numCPUInfo: mach_msg_type_number_t = 0
         var numCPUs: natural_t = 0
@@ -35,34 +47,60 @@ enum CPUStatsCollector {
             )
         }
 
-        var totalSystem: Double = 0
-        var totalUser: Double = 0
-        var totalIdle: Double = 0
-
-        for i in 0..<Int(numCPUs) {
-            let offset = Int(CPU_STATE_MAX) * i
-            let system = Double(cpuInfo[offset + Int(CPU_STATE_SYSTEM)])
-            let user = Double(cpuInfo[offset + Int(CPU_STATE_USER)])
-            let nice = Double(cpuInfo[offset + Int(CPU_STATE_NICE)])
-            let idle = Double(cpuInfo[offset + Int(CPU_STATE_IDLE)])
-
-            let total = system + user + nice + idle
-            guard total > 0 else { continue }
-
-            totalSystem += system / total
-            totalUser += (user + nice) / total
-            totalIdle += idle / total
-        }
-
-        let cpuCount = Double(numCPUs)
+        let cpuCount = Int(numCPUs)
         guard cpuCount > 0 else {
             throw StatsError.collectionFailed("CPU: no processors found")
         }
 
+        var currentPerCPU: [(system: UInt64, user: UInt64, idle: UInt64)] = []
+        for i in 0..<cpuCount {
+            let offset = Int(CPU_STATE_MAX) * i
+            let system = UInt64(cpuInfo[offset + Int(CPU_STATE_SYSTEM)])
+            let user = UInt64(cpuInfo[offset + Int(CPU_STATE_USER)]) +
+                       UInt64(cpuInfo[offset + Int(CPU_STATE_NICE)])
+            let idle = UInt64(cpuInfo[offset + Int(CPU_STATE_IDLE)])
+            currentPerCPU.append((system: system, user: user, idle: idle))
+        }
+
+        let currentSample = Sample(perCPU: currentPerCPU)
+        defer { previousSample = currentSample }
+
+        let prev = previousSample
+
+        var totalSystem: Double = 0
+        var totalUser: Double = 0
+        var totalIdle: Double = 0
+
+        for i in 0..<cpuCount {
+            let cur = currentPerCPU[i]
+
+            let dSystem: UInt64
+            let dUser: UInt64
+            let dIdle: UInt64
+
+            if let prev, i < prev.perCPU.count {
+                dSystem = cur.system - prev.perCPU[i].system
+                dUser = cur.user - prev.perCPU[i].user
+                dIdle = cur.idle - prev.perCPU[i].idle
+            } else {
+                dSystem = cur.system
+                dUser = cur.user
+                dIdle = cur.idle
+            }
+
+            let total = Double(dSystem + dUser + dIdle)
+            guard total > 0 else { continue }
+
+            totalSystem += Double(dSystem) / total
+            totalUser += Double(dUser) / total
+            totalIdle += Double(dIdle) / total
+        }
+
+        let count = Double(cpuCount)
         return CPUUsage(
-            system: (totalSystem / cpuCount) * 100,
-            user: (totalUser / cpuCount) * 100,
-            idle: (totalIdle / cpuCount) * 100
+            system: (totalSystem / count) * 100,
+            user: (totalUser / count) * 100,
+            idle: (totalIdle / count) * 100
         )
     }
 }
